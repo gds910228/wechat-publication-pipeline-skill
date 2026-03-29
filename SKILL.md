@@ -28,8 +28,9 @@ description: 微信公众号发布工作流：输入文本内容，自动生成N
 ### Step 2: 批量生成图片
 调用modelscope-image-gen skill生成所有信息图：
 - 图片比例固定16:9，纯黄色手绘风格
-- 自动保存到工作目录的images/文件夹
-- 命名规范：infographic-01-xxx.jpg, infographic-02-xxx.jpg等
+- 自动保存到工作区 `D:\WorkProjects\AI\GLMAutoclaw\images` 目录下，按文章标题+时间戳创建子文件夹分类保存
+- 文件夹命名规范：`{文章标题}_{YYYYMMDD_HHMMSS}`
+- 图片命名规范：`infographic-01.jpg, infographic-02.jpg`等
 
 ### Step 3: 发布到公众号草稿箱
 调用微信公众平台API创建草稿：
@@ -123,6 +124,11 @@ if __name__ == "__main__":
 使用前需要配置环境变量：
 - `WECHAT_APPSECRET`: 微信公众号AppSecret（从公众号后台获取）
 - `MODELSCOPE_API_KEY`: 魔搭API Key（已默认配置）
+
+依赖安装：
+```bash
+pip install requests python-slugify pillow
+```
 
 ## Error Handling
 

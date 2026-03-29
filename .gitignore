@@ -1,0 +1,7 @@
+config.json
+*.pyc
+__pycache__/
+temp/
+images/
+*.log
+.DS_Store
