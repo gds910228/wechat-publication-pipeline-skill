@@ -25,23 +25,148 @@ description: 微信公众号发布工作流：输入文本内容，自动生成N
 - 生成符合Notion手绘风格的完整提示词列表
 - 输出格式：每张图包含核心观点和完整Prompt
 
+**🎯 提示词写作原则（重要）：**
+- ❌ 不要写抽象概念描述：`画一张关于职场靠谱的图`
+- ✅ 要写有叙事的画面场景：`一个简笔画女孩被巨大的「靠谱」两字压住，弯着腰扛着各种任务文件、电脑、咖啡杯，头顶有个大大的问号`
+- 每张图的提示词必须有：人物动作 + 情绪 + 场景冲突
+- 叙事场景 > 抽象概念，画面感越强生成效果越好
+
+**⚡ 研究阶段智能跳过：**
+- notion-infographic skill 的 P1 研究任务板（派子Agent搜索数据）在以下情况可跳过：
+  - 用户文稿观点已经完整，不需要外部数据支撑
+  - 文章是个人观点/经验分享类，非数据驱动
+  - 跳过时直接从 P2 提炼观点开始
+- 判断标准：文稿本身是否已经自洽？是 → 跳过 P1，省 3-5 分钟
+
 ### Step 2: 批量生成图片
 调用modelscope-image-gen skill生成所有信息图：
 - 图片比例固定16:9，纯黄色手绘风格
 - 自动保存到工作区 `D:\WorkProjects\AI\GLMAutoclaw\images` 目录下，按文章标题+时间戳创建子文件夹分类保存
 - 文件夹命名规范：`{文章标题}_{YYYYMMDD_HHMMSS}`
 - 图片命名规范：`infographic-01.jpg, infographic-02.jpg`等
+- 可并行生成多张图以加速（后台启动多个生成进程）
 
 ### Step 3: 发布到公众号草稿箱
 调用微信公众平台API创建草稿：
-- 保持原文本的格式和排版
-- 将生成的图片按顺序插入到文章合适位置
+- 将生成的图片按内容逻辑插入文章（非机械等距插入）
 - 标题自动提取文本第一行或核心主题
 - 作者和摘要可选（用户未指定时留空）
+
+**🎨 高品质HTML排版规范（重要）：**
+- 不要用脚本的 `build_html_content()` 自动排版，手动构建HTML
+- 排版要和信息图形成**视觉闭环**，不是"文字+配图"的拼凑感
+
+详见下方「HTML排版规范」章节
 
 **公众号配置（固定）：**
 - 公众号ID：gh_db998d922b2e
 - AppID：wx8d149543ad88cfe7
+
+## HTML排版规范
+
+### 核心原则：视觉闭环
+
+信息图是纯黄色手绘风，文章排版必须呼应这个色调，形成统一的设计语言。
+不是"文字+配图"拼凑，而是一个完整的视觉体系。
+
+### 色彩体系
+
+| 元素 | 色值 | 用途 |
+|------|------|------|
+| 主强调色 | `#FFD700` | 分隔线、视觉锚点（呼应信息图黄色主色） |
+| 正文色 | `#333` | 正文字体 |
+| 标题色 | `#1a1a1a` | 大标题、加粗强调 |
+| 降级色 | `#888` | 括号补充、次要说明 |
+| 辅助灰 | `#999` | 副标题、摘要 |
+
+### 结构模板
+
+```
+居中大标题（20px bold）
+灰色副标题（14px #999）
+金色分隔线（#FFD700 3px）
+───
+封面图（圆角8px）
+───
+正文段落（16px 行高2 首行缩进2em）
+正文段落（重点短语 <span bold>）
+内容信息图（圆角8px）
+正文段落
+正文段落
+括号补充（14px #888 降级处理）
+内容信息图
+...
+金色分隔线
+结论加粗放大（17px bold #1a1a1a）
+金色分隔线
+```
+
+### 排版规则
+
+1. **图片跟观点走，不跟段落数走**
+   - ❌ 每2段自动插图（脚本的旧逻辑）
+   - ✅ 图片插在对应观点之后，形成"观点→图解"节奏
+
+2. **重点手动标记，不要关键词匹配**
+   - ❌ 包含`？` `！`的句子自动加粗（太粗暴）
+   - ✅ 手动判断真正有冲击力的短语加粗
+
+3. **括号补充视觉降级**
+   - 括号补充是"内心OS"，不是正文
+   - 字号缩小（14px）+ 灰色（#888）+ 首行缩进
+   - 例：`（他不是挺好吗，别动他了）`
+
+4. **结论区框定**
+   - 前后各一条金色分隔线
+   - 字号放大（17px）+ 加粗 + 深色（#1a1a1a）
+   - 让读者一眼找到文章落脚点
+
+5. **金色分隔线规范**
+   - `<p style="width:60px;height:3px;background:#FFD700;margin:30px auto;border-radius:2px;"></p>`
+   - 用在：标题后、结论前后
+   - 不要滥用，3-4条即可
+
+6. **图片样式统一**
+   - `max-width:100%; border-radius:8px; margin:25px 0;`
+   - 圆角8px让图片和排版风格统一
+
+### 完整HTML模板
+
+```html
+<section style="max-width:677px;margin:0 auto;padding:20px;">
+  <!-- 标题区 -->
+  <p style="text-align:center;font-size:20px;font-weight:bold;margin:30px 0 10px;color:#1a1a1a;">{标题}</p>
+  <p style="text-align:center;font-size:14px;color:#999;margin-bottom:30px;">{副标题}</p>
+  <p style="width:60px;height:3px;background:#FFD700;margin:0 auto 30px;border-radius:2px;"></p>
+
+  <!-- 封面图 -->
+  <p><img src="{封面图URL}" style="max-width:100%;border-radius:8px;margin:10px 0 25px;" /></p>
+
+  <!-- 正文段落 -->
+  <p style="font-size:16px;line-height:2;margin:15px 0;text-indent:2em;color:#333;">{正文}</p>
+  <p style="font-size:16px;line-height:2;margin:15px 0;text-indent:2em;color:#333;">{正文，<span style="font-weight:bold;">重点短语</span>加粗}</p>
+
+  <!-- 内容信息图 -->
+  <p><img src="{信息图URL}" style="max-width:100%;border-radius:8px;margin:25px 0;" /></p>
+
+  <!-- 括号补充（视觉降级） -->
+  <p style="font-size:14px;line-height:1.8;margin:10px 0 5px;color:#888;text-indent:2em;">（{括号补充内容}）</p>
+
+  <!-- 结论区 -->
+  <p style="width:60px;height:3px;background:#FFD700;margin:30px auto;border-radius:2px;"></p>
+  <p style="font-size:17px;line-height:2;margin:20px 0;text-indent:2em;color:#1a1a1a;font-weight:bold;">{结论1}</p>
+  <p style="font-size:17px;line-height:2;margin:20px 0;text-indent:2em;color:#1a1a1a;font-weight:bold;">{结论2}</p>
+  <p style="width:60px;height:3px;background:#FFD700;margin:30px auto;border-radius:2px;"></p>
+</section>
+```
+
+## 封面图上传注意
+
+公众号草稿的 `thumb_media_id` 必须通过 **thumb 类型**上传，不能用 image 类型：
+- ✅ `POST /cgi-bin/material/add_material?access_token={token}&type=thumb`
+- ❌ `POST /cgi-bin/material/add_material?access_token={token}&type=image`（会报 40007 invalid media_id）
+
+正文图片用 `uploadimg` 接口即可，返回的 URL 直接用在 HTML `<img src>` 中。
 
 ## Core Scripts
 

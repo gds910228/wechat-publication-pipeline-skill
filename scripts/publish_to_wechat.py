@@ -212,32 +212,99 @@ def build_html_content(original_text, image_urls):
 
 
 def generate_infographics(text_content, output_dir="images"):
-    """使用modelscope-image-gen生成信息图，返回图片路径列表"""
+    """分析文章内容生成动态提示词，再调用modelscope-image-gen生成信息图，返回图片路径列表"""
     Path(output_dir).mkdir(exist_ok=True)
     image_paths = []
     
     try:
-        print("Generating infographic prompts...")
+        print("Analyzing article content to generate custom infographic prompts...")
         
-        # 直接内置提示词（避免导入问题）
-        prompts = [
-            {
-                "title": "封面图",
-                "prompt": "Notion style hand drawn illustration, bright yellow background, minimalist, white doodle elements, bold black outlines, title text '未来公司不养只会执行的人', person standing at crossroads, one path labeled '执行者' with crowd of people, another path labeled '决策者' with few people and AI robot helper, lots of white space, clean design"
-            },
-            {
-                "title": "团队结构对比",
-                "prompt": "Notion style hand drawn infographic, bright yellow background, minimalist, two columns comparison, left side: '传统团队' with 10 people icons grouped into 4 categories: data analysis, copywriting, advertising, customer service, right side: 'AI时代团队' with 3 people icons plus 1 AI robot icon, text annotation '成本降低70%', clean lines, lots of white space"
-            },
-            {
-                "title": "角色转变",
-                "prompt": "Notion style hand drawn illustration, bright yellow background, minimalist, arrow showing transformation from '执行者' to '决策者', person icon on left doing repetitive tasks, person icon on right making decisions with AI assistant, text annotation '收入反而更高', clean design, white space"
-            },
-            {
-                "title": "结论",
-                "prompt": "Notion style hand drawn infographic, bright yellow background, minimalist, three boxes with tiered labels: 1. '只会执行' → red warning icon, 2. '能够决策' → green safe icon, 3. '用AI放大决策' → gold rare icon, text '未来公司需要的人才', simple icons, lots of white space"
-            }
-        ]
+        # 提取文章核心观点
+        paragraphs = [p.strip() for p in text_content.split("\n") if p.strip()]
+        title = paragraphs[0] if paragraphs else "AI时代核心能力"
+        
+        # 智能分析核心观点
+        core_points = []
+        for p in paragraphs:
+            if any(keyword in p for keyword in ["第一", "第二", "第三", "第四", "第五", "1.", "2.", "3.", "4.", "5."]) and len(p) < 50:
+                core_points.append(p.strip("0123456789.、 "))
+            elif "能力" in p and len(p) < 30:
+                core_points.append(p)
+        
+        # 如果没提取到明确的点，自动切分内容
+        if len(core_points) < 3:
+            # 按内容分段提取核心
+            for i in range(1, len(paragraphs), 4):
+                if i < len(paragraphs):
+                    point = paragraphs[i][:20] + "..." if len(paragraphs[i]) > 20 else paragraphs[i]
+                    core_points.append(point)
+        
+        # 限制最多5个核心点
+        core_points = core_points[:4]
+        print(f"Extracted {len(core_points)} core points from article")
+        
+        # 生成动态提示词
+        prompts = []
+        
+        # 封面图（根据标题关键词动态调整场景）
+        safe_title = title.replace("'", "").replace('"', "")[:30]
+        
+        # 根据标题关键词选择不同场景
+        if any(keyword in title for keyword in ["求职", "面试", "找工作", "offer", "简历"]):
+            cover_scene = "young person sitting at desk with laptop and resume, looking out window hopefully, warm light"
+        elif any(keyword in title for keyword in ["AI", "程序员", "编程", "代码", "技术"]):
+            cover_scene = "person standing in front of computer screen showing code, thinking about architecture, clean minimal"
+        elif any(keyword in title for keyword in ["焦虑", "压力", "心情", "说话"]):
+            cover_scene = "person sitting by window with coffee, comforting speech concept, soft warm feeling"
+        elif any(keyword in title for keyword in ["产品", "经理", "需求", "用户"]):
+            cover_scene = "person drawing product roadmap on whiteboard, brainstorming concept"
+        else:
+            cover_scene = "person thinking with simple icons around, clean open composition"
+        
+        prompts.append({
+            "title": "封面图",
+            "prompt": f"Notion style hand drawn illustration, bright yellow background, minimalist, white doodle elements, bold black outlines, title text '{safe_title}', {cover_scene}, lots of white space, clean design"
+        })
+        
+        # 内容图（每个核心观点一张图，根据内容长度调整描述）
+        for i, point in enumerate(core_points, 1):
+            safe_point = point.replace("'", "").replace('"', "")[:25]
+            
+            # 根据内容关键词生成更具体的场景描述
+            if "求职" in point or "面试" in point or "工作" in point:
+                scene = f"simple scene illustrating '{safe_point}', person holding resume, minimalist composition"
+            elif "AI" in point or "代码" in point or "程序" in point:
+                scene = f"simple scene illustrating '{safe_point}', computer screen with code, minimalist composition"
+            elif "能力" in point or "练习" in point or "硬" in point:
+                scene = f"simple scene illustrating '{safe_point}', person sharpening a sword, strength concept"
+            elif "危险" in point or "取代" in point:
+                scene = f"simple scene illustrating '{safe_point}', warning sign on road, concept visualization"
+            else:
+                scene = f"simple illustration representing '{safe_point}', clean composition with short text label"
+            
+            prompts.append({
+                "title": f"内容图{i}",
+                "prompt": f"Notion style hand drawn infographic, bright yellow background, minimalist, {scene}, clean lines, lots of white space"
+            })
+        
+        # 总结图：根据文章最后一段内容生成，不固定写死
+        if paragraphs and len(prompts) < 5:
+            last_para = paragraphs[-1].strip()
+            safe_point = last_para.replace("'", "").replace('"', "")[:25]
+            if len(safe_point) > 3:
+                prompts.append({
+                    "title": "总结图",
+                    "prompt": f"Notion style hand drawn infographic, bright yellow background, minimalist, simple illustration representing '{safe_point}', short text label, clean lines, lots of white space"
+                })
+        
+        # 确保至少3张图，最多5张图
+        while len(prompts) < 3:
+            prompts.append({
+                "title": f"补充图{len(prompts)+1}",
+                "prompt": "Notion style hand drawn illustration, bright yellow background, minimalist, simple icon with clean lines, lots of white space"
+            })
+        
+        print(f"Generated {len(prompts)} custom prompts based on article content")
         
         print(f"Generating {len(prompts)} infographics...")
         # 直接导入modelscope-image-gen的generate_image函数
@@ -265,10 +332,9 @@ def generate_infographics(text_content, output_dir="images"):
 
 def main():
     parser = argparse.ArgumentParser(description="WeChat Official Account Publication Pipeline")
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("text_file", nargs="?", help="Path to text file")
-    group.add_argument("--content", help="Direct text content")
-    parser.add_argument("title", nargs="?", help="Article title (optional)")
+    parser.add_argument("text_file", nargs="?", help="Path to text file")
+    parser.add_argument("--content", help="Direct text content")
+    parser.add_argument("--title", help="Article title (optional)")
     
     args = parser.parse_args()
     
