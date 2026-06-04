@@ -62,6 +62,36 @@ description: 微信公众号发布工作流：输入文本内容，自动生成N
 - 公众号ID：gh_db998d922b2e
 - AppID：wx8d149543ad88cfe7
 
+## API调用注意事项（重要）
+
+### 中文编码问题
+
+调用微信API创建草稿时，**绝对不能**使用 `requests.post(url, json=data)` 的默认序列化方式。`requests` 默认会把中文字符转成 `\uXXXX` Unicode转义序列，微信后台无法正确解析，导致文章标题、摘要、正文全部显示为乱码。
+
+**错误写法：**
+```python
+# ❌ requests 自动序列化，中文变成 \uXXXX 转义
+response = requests.post(url, json=data)
+```
+
+**正确写法：**
+```python
+# ✅ 手动序列化，保持中文原始字符
+import json
+
+headers = {"Content-Type": "application/json; charset=utf-8"}
+payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+response = requests.post(url, data=payload, headers=headers)
+```
+
+**要点：**
+1. 用 `json.dumps(ensure_ascii=False)` 禁止 Unicode 转义
+2. 显式 `.encode("utf-8")` 确保字节编码正确
+3. 设置 `Content-Type: application/json; charset=utf-8` header
+4. 使用 `data=` 参数传字节，而非 `json=` 参数
+
+此规则适用于所有向微信API发送包含中文JSON body的请求（创建草稿、发布文章等）。
+
 ## HTML排版规范
 
 ### 核心原则：视觉闭环
@@ -222,7 +252,10 @@ def create_draft(title, content, access_token):
             }
         ]
     }
-    response = requests.post(url, json=data)
+    # 注意：必须用 ensure_ascii=False 手动序列化，否则中文会变成 \uXXXX 乱码
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    response = requests.post(url, data=payload, headers=headers)
     return response.json()
 
 def main():
